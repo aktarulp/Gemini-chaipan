@@ -15,14 +15,12 @@ import {
 import { motion } from 'motion/react';
 import { formatPrice, cn } from '../lib/utils';
 import { toast } from 'react-hot-toast';
+import { useCart } from '../context/CartContext';
 
 export const CartPage = () => {
   const navigate = useNavigate();
   const [step, setStep] = useState(1); // 1: Cart, 2: Checkout
-  const [items, setItems] = useState([
-    { id: 1, name: 'Premium Leather Wallet', price: 1250, quantity: 1, image: 'https://images.unsplash.com/photo-1627123424574-724758594e93?auto=format&fit=crop&q=80&w=200' },
-    { id: 2, name: 'Minimalist Watch', price: 2400, quantity: 1, image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&q=80&w=200' },
-  ]);
+  const { cart, removeFromCart, updateQuantity, cartTotal, clearCart } = useCart();
 
   const [shipping, setShipping] = useState({
     name: '',
@@ -32,28 +30,18 @@ export const CartPage = () => {
     area: ''
   });
 
-  const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const subtotal = cartTotal;
   const deliveryCharge = shipping.city === 'Rangpur' ? 60 : 120;
   const total = subtotal + deliveryCharge;
-
-  const updateQty = (id: number, delta: number) => {
-    setItems(items.map(item => 
-      item.id === id ? { ...item, quantity: Math.max(1, item.quantity + delta) } : item
-    ));
-  };
-
-  const removeItem = (id: number) => {
-    setItems(items.filter(item => item.id !== id));
-    toast.success('Item removed');
-  };
 
   const handlePlaceOrder = (e: React.FormEvent) => {
     e.preventDefault();
     toast.success('Order Placed Successfully!');
+    clearCart();
     navigate('/tracking');
   };
 
-  if (items.length === 0) {
+  if (cart.length === 0) {
     return (
       <main className="pt-40 pb-20 text-center">
         <div className="max-w-md mx-auto px-4">
@@ -101,7 +89,7 @@ export const CartPage = () => {
           <div className="lg:col-span-2">
             {step === 1 ? (
               <div className="space-y-4">
-                {items.map((item) => (
+                {cart.map((item) => (
                   <motion.div 
                     layout
                     key={item.id}
@@ -115,12 +103,15 @@ export const CartPage = () => {
                       <p className="text-[#D32F2F] font-black">{formatPrice(item.price)}</p>
                     </div>
                     <div className="flex items-center bg-gray-50 rounded-xl p-1">
-                      <button onClick={() => updateQty(item.id, -1)} className="w-8 h-8 flex items-center justify-center hover:bg-white rounded-lg transition-colors">-</button>
+                      <button onClick={() => updateQuantity(item.id, item.quantity - 1)} className="w-8 h-8 flex items-center justify-center hover:bg-white rounded-lg transition-colors">-</button>
                       <span className="w-8 text-center font-bold">{item.quantity}</span>
-                      <button onClick={() => updateQty(item.id, 1)} className="w-8 h-8 flex items-center justify-center hover:bg-white rounded-lg transition-colors">+</button>
+                      <button onClick={() => updateQuantity(item.id, item.quantity + 1)} className="w-8 h-8 flex items-center justify-center hover:bg-white rounded-lg transition-colors">+</button>
                     </div>
                     <button 
-                      onClick={() => removeItem(item.id)}
+                      onClick={() => {
+                        removeFromCart(item.id);
+                        toast.success('Item removed');
+                      }}
                       className="p-3 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
                     >
                       <Trash2 size={20} />

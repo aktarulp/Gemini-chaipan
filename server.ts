@@ -3,88 +3,13 @@ import { createServer as createViteServer } from 'vite';
 import Database from 'better-sqlite3';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { migrate } from './src/db/migrate.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const db = new Database('chaipan.db');
 
-// Initialize Database
-db.exec(`
-  CREATE TABLE IF NOT EXISTS users (
-    id TEXT PRIMARY KEY,
-    phone TEXT UNIQUE,
-    name TEXT,
-    role TEXT DEFAULT 'CUSTOMER',
-    password TEXT,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  );
-
-  CREATE TABLE IF NOT EXISTS seller_profiles (
-    user_id TEXT PRIMARY KEY,
-    shop_name TEXT,
-    description TEXT,
-    status TEXT DEFAULT 'PENDING',
-    commission_rate REAL DEFAULT 10.0,
-    balance REAL DEFAULT 0.0,
-    FOREIGN KEY(user_id) REFERENCES users(id)
-  );
-
-  CREATE TABLE IF NOT EXISTS categories (
-    id TEXT PRIMARY KEY,
-    name TEXT,
-    slug TEXT UNIQUE,
-    image TEXT
-  );
-
-  CREATE TABLE IF NOT EXISTS products (
-    id TEXT PRIMARY KEY,
-    seller_id TEXT,
-    category_id TEXT,
-    name TEXT,
-    slug TEXT UNIQUE,
-    description TEXT,
-    price REAL,
-    stock INTEGER,
-    images TEXT, -- JSON array
-    status TEXT DEFAULT 'PENDING',
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY(seller_id) REFERENCES users(id),
-    FOREIGN KEY(category_id) REFERENCES categories(id)
-  );
-
-  CREATE TABLE IF NOT EXISTS orders (
-    id TEXT PRIMARY KEY,
-    customer_id TEXT,
-    total_amount REAL,
-    delivery_charge REAL,
-    status TEXT DEFAULT 'PENDING',
-    payment_method TEXT,
-    payment_status TEXT DEFAULT 'PENDING',
-    shipping_address TEXT,
-    city TEXT,
-    area TEXT,
-    tracking_id TEXT,
-    courier_name TEXT,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY(customer_id) REFERENCES users(id)
-  );
-
-  CREATE TABLE IF NOT EXISTS order_items (
-    id TEXT PRIMARY KEY,
-    order_id TEXT,
-    product_id TEXT,
-    seller_id TEXT,
-    quantity INTEGER,
-    price REAL,
-    FOREIGN KEY(order_id) REFERENCES orders(id),
-    FOREIGN KEY(product_id) REFERENCES products(id),
-    FOREIGN KEY(seller_id) REFERENCES users(id)
-  );
-
-  CREATE TABLE IF NOT EXISTS settings (
-    key TEXT PRIMARY KEY,
-    value TEXT
-  );
-`);
+// Run migrations
+migrate();
 
 async function startServer() {
   const app = express();
@@ -107,23 +32,92 @@ async function startServer() {
     let user = db.prepare('SELECT * FROM users WHERE phone = ?').get(phone) as any;
     if (!user) {
       const id = Math.random().toString(36).substr(2, 9);
-      db.prepare('INSERT INTO users (id, phone, name, role) VALUES (?, ?, ?, ?)').run(id, phone, 'New User', 'CUSTOMER');
-      user = { id, phone, name: 'New User', role: 'CUSTOMER' };
+      // For demo: first user is ADMIN, others are CUSTOMER unless specified
+      const role = phone === '01712345678' ? 'ADMIN' : (phone === '01700000000' ? 'SALES_AGENT' : 'CUSTOMER');
+      db.prepare('INSERT INTO users (id, phone, name, role) VALUES (?, ?, ?, ?)').run(id, phone, 'User ' + phone.slice(-4), role);
+      user = { id, phone, name: 'User ' + phone.slice(-4), role };
     }
     res.json(user);
   });
 
-  // Admin/Seller Stats
-  app.get('/api/stats/admin', (req, res) => {
-    const totalRevenue = db.prepare('SELECT SUM(total_amount) as total FROM orders WHERE status = "DELIVERED"').get() as any;
-    const totalOrders = db.prepare('SELECT COUNT(*) as count FROM orders').get() as any;
-    const sellerCount = db.prepare('SELECT COUNT(*) as count FROM users WHERE role = "SELLER"').get() as any;
+  // Sales Agent Stats
+  app.get('/api/stats/agent/:agentId', (req, res) => {
+    const { agentId } = req.params;
+    const stats = db.prepare(`
+      SELECT 
+        COUNT(*) as total_orders,
+        SUM(total_amount) as total_sales,
+        SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) as pending_orders
+      FROM orders 
+      WHERE agent_id = ?
+    `).get(agentId) as any;
     
     res.json({
-      revenue: totalRevenue?.total || 0,
-      orders: totalOrders?.count || 0,
-      sellers: sellerCount?.count || 0
+      sales: stats?.total_sales || 0,
+      orders: stats?.total_orders || 0,
+      pending: stats?.pending_orders || 0
     });
+  });
+
+  // Admin: Get all agents
+  app.get('/api/agents', (req, res) => {
+    const agents = db.prepare('SELECT id, name, phone FROM users WHERE role = "SALES_AGENT"').all();
+    res.json(agents);
+  });
+
+  // Admin: Sales report by agent
+  app.get('/api/reports/sales-by-agent', (req, res) => {
+    const report = db.prepare(`
+      SELECT 
+        u.name as agent_name,
+        u.id as agent_id,
+        COUNT(o.id) as order_count,
+        SUM(o.total_amount) as total_revenue
+      FROM users u
+      LEFT JOIN orders o ON u.id = o.agent_id
+      WHERE u.role = 'SALES_AGENT'
+      GROUP BY u.id
+    `).all();
+    res.json(report);
+  });
+
+  // Create Order (can be called by customer or agent)
+  app.post('/api/orders', (req, res) => {
+    const { customer_id, agent_id, items, total_amount, delivery_charge, shipping } = req.body;
+    const orderId = 'ORD-' + Math.random().toString(36).substr(2, 9).toUpperCase();
+    
+    db.transaction(() => {
+      db.prepare(`
+        INSERT INTO orders (id, customer_id, agent_id, total_amount, delivery_charge, shipping_address, city, area, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(orderId, customer_id || null, agent_id || null, total_amount, delivery_charge, shipping.address, shipping.city, shipping.area, 'PENDING');
+
+      for (const item of items) {
+        const itemId = Math.random().toString(36).substr(2, 9);
+        db.prepare(`
+          INSERT INTO order_items (id, order_id, product_id, quantity, price)
+          VALUES (?, ?, ?, ?, ?)
+        `).run(itemId, orderId, item.id, item.quantity, item.price);
+      }
+    })();
+
+    res.json({ success: true, orderId });
+  });
+
+  // Settings API
+  app.get('/api/settings', (req, res) => {
+    const settings = db.prepare('SELECT * FROM settings').all();
+    const settingsObj = settings.reduce((acc: any, s: any) => {
+      acc[s.key] = s.value;
+      return acc;
+    }, {});
+    res.json(settingsObj);
+  });
+
+  app.post('/api/settings', (req, res) => {
+    const { key, value } = req.body;
+    db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, value);
+    res.json({ success: true });
   });
 
   // Vite Integration

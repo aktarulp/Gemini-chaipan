@@ -29,6 +29,7 @@ import {
 } from 'recharts';
 import { motion } from 'motion/react';
 import { cn, formatPrice } from '../lib/utils';
+import { toast } from 'react-hot-toast';
 
 const data = [
   { name: 'Mon', sales: 4000, revenue: 2400 },
@@ -61,6 +62,40 @@ const StatCard = ({ title, value, icon: Icon, trend, color }: any) => (
 );
 
 export const AdminDashboard = () => {
+  const [offer, setOffer] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/settings')
+      .then(res => res.json())
+      .then(data => {
+        if (data.top_offer) setOffer(data.top_offer);
+        if (data.whatsapp_number) setWhatsapp(data.whatsapp_number);
+      });
+  }, []);
+
+  const handleSaveSettings = async () => {
+    setIsSaving(true);
+    try {
+      await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: 'top_offer', value: offer }),
+      });
+      await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: 'whatsapp_number', value: whatsapp }),
+      });
+      toast.success('Settings updated successfully!');
+    } catch (error) {
+      toast.error('Failed to update settings');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   return (
     <div className="p-8 bg-gray-50 min-h-screen">
       <div className="flex justify-between items-center mb-8">
@@ -83,6 +118,55 @@ export const AdminDashboard = () => {
         <StatCard title="Total Orders" value="1,240" icon={ShoppingCart} trend={8} color="bg-purple-500" />
         <StatCard title="Active Sellers" value="48" icon={Users} trend={-2} color="bg-orange-500" />
         <StatCard title="Delivery Success" value="94.2%" icon={Truck} trend={5} color="bg-green-500" />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+        <div className="lg:col-span-2 bg-white p-8 rounded-3xl shadow-sm border border-gray-100">
+          <h4 className="font-black text-xl mb-8">OFFER & CONTACT MANAGEMENT</h4>
+          <div className="space-y-6">
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-gray-400 uppercase ml-1">Top Bar Offer Text</label>
+              <input 
+                type="text" 
+                value={offer}
+                onChange={(e) => setOffer(e.target.value)}
+                placeholder="e.g. Free delivery on orders over ৳2,000"
+                className="w-full bg-gray-50 border-none rounded-2xl px-6 py-4 focus:ring-2 focus:ring-[#D32F2F] outline-none font-bold"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-gray-400 uppercase ml-1">WhatsApp Number</label>
+              <input 
+                type="text" 
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value)}
+                placeholder="e.g. 017XXXXXXXX"
+                className="w-full bg-gray-50 border-none rounded-2xl px-6 py-4 focus:ring-2 focus:ring-[#D32F2F] outline-none font-bold"
+              />
+            </div>
+            <button 
+              onClick={handleSaveSettings}
+              disabled={isSaving}
+              className="bg-black text-white px-10 py-4 rounded-2xl font-black hover:bg-[#D32F2F] transition-all disabled:opacity-50"
+            >
+              {isSaving ? 'Saving...' : 'Save Settings'}
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-100">
+          <h4 className="font-black text-xl mb-8">QUICK STATS</h4>
+          <div className="space-y-6">
+            <div className="flex justify-between items-center p-4 bg-gray-50 rounded-2xl">
+              <span className="text-sm font-bold text-gray-500">Pending Approvals</span>
+              <span className="w-8 h-8 bg-[#D32F2F] text-white rounded-full flex items-center justify-center font-black text-xs">5</span>
+            </div>
+            <div className="flex justify-between items-center p-4 bg-gray-50 rounded-2xl">
+              <span className="text-sm font-bold text-gray-500">Low Stock Items</span>
+              <span className="w-8 h-8 bg-orange-500 text-white rounded-full flex items-center justify-center font-black text-xs">12</span>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">

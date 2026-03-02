@@ -15,12 +15,14 @@ import {
 import { motion } from 'motion/react';
 import { formatPrice, cn } from '../lib/utils';
 import { toast } from 'react-hot-toast';
+import { useCart } from '../context/CartContext';
 
 export const ProductPage = () => {
   const { slug } = useParams();
   const navigate = useNavigate();
   const [quantity, setQuantity] = useState(1);
   const [selectedImage, setSelectedImage] = useState(0);
+  const { addToCart } = useCart();
 
   // Mock product
   const product = {
@@ -42,6 +44,13 @@ export const ProductPage = () => {
   };
 
   const handleAddToCart = () => {
+    addToCart({
+      id: product.id,
+      name: product.name,
+      price: product.price,
+      quantity: quantity,
+      image: product.images[0]
+    });
     toast.success('Added to cart!');
   };
 

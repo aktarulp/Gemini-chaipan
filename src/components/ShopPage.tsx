@@ -3,9 +3,12 @@ import { Link } from 'react-router-dom';
 import { Search, Filter, ChevronDown, Star, ShoppingBag } from 'lucide-react';
 import { motion } from 'motion/react';
 import { formatPrice, cn } from '../lib/utils';
+import { useCart } from '../context/CartContext';
+import { toast } from 'react-hot-toast';
 
 export const ShopPage = () => {
   const [sortBy, setSortBy] = useState('newest');
+  const { addToCart } = useCart();
   
   const products = [
     { id: 1, name: 'Premium Leather Wallet', price: 1250, image: 'https://images.unsplash.com/photo-1627123424574-724758594e93?auto=format&fit=crop&q=80&w=400', category: 'Accessories', slug: 'leather-wallet' },
@@ -15,6 +18,17 @@ export const ShopPage = () => {
     { id: 5, name: 'Canvas Tote Bag', price: 450, image: 'https://images.unsplash.com/photo-1544816153-199d88248314?auto=format&fit=crop&q=80&w=400', category: 'Accessories', slug: 'tote-bag' },
     { id: 6, name: 'Desk Organizer', price: 850, image: 'https://images.unsplash.com/photo-1591129841117-3adfd313e34f?auto=format&fit=crop&q=80&w=400', category: 'Student Essentials', slug: 'desk-organizer' },
   ];
+
+  const handleAddToCart = (product: any) => {
+    addToCart({
+      id: product.id,
+      name: product.name,
+      price: product.price,
+      quantity: 1,
+      image: product.image
+    });
+    toast.success('Added to cart!');
+  };
 
   return (
     <main className="pt-32 pb-20 bg-white">
@@ -76,7 +90,10 @@ export const ShopPage = () => {
               <h4 className="font-bold text-lg mb-1">{product.name}</h4>
               <div className="flex justify-between items-center">
                 <p className="text-xl font-black">{formatPrice(product.price)}</p>
-                <button className="p-2 bg-gray-50 rounded-xl hover:bg-[#D32F2F] hover:text-white transition-all">
+                <button 
+                  onClick={() => handleAddToCart(product)}
+                  className="p-2 bg-gray-50 rounded-xl hover:bg-[#D32F2F] hover:text-white transition-all"
+                >
                   <ShoppingBag size={18} />
                 </button>
               </div>
